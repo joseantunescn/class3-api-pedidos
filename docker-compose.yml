@@ -1,0 +1,82 @@
+services:
+
+  mongodb:
+    image: mongo:4.4
+    container_name: pedidos-mongodb
+    restart: unless-stopped
+    ports:
+      - "27018:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: coti
+      MONGO_INITDB_ROOT_PASSWORD: coti
+      MONGO_INITDB_DATABASE: pedidos-mongodb
+    volumes:
+      - mongodb_data:/data/db
+      - mongodb_config:/data/configdb
+    healthcheck:
+      test: ["CMD", "mongo", "--quiet", "-u", "coti", "-p", "coti", "--authenticationDatabase", "admin", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - pedidos-network
+
+  mongo-express:
+    image: mongo-express:1.0.2
+    container_name: pedidos-mongo-express
+    restart: unless-stopped
+    ports:
+      - "8081:8081"
+    environment:
+      # Conexão com o MongoDB
+      ME_CONFIG_MONGODB_SERVER: mongodb
+      ME_CONFIG_MONGODB_PORT: 27017
+      ME_CONFIG_MONGODB_ADMINUSERNAME: coti
+      ME_CONFIG_MONGODB_ADMINPASSWORD: coti
+      ME_CONFIG_MONGODB_URL: mongodb://coti:coti@mongodb:27017/
+      # Login da interface web
+      ME_CONFIG_BASICAUTH: "true"
+      ME_CONFIG_BASICAUTH_USERNAME: coti
+      ME_CONFIG_BASICAUTH_PASSWORD: coti
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://coti:coti@localhost:8081/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - pedidos-network
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: pedidos-rabbitmq
+    restart: unless-stopped
+    ports:
+      - "5672:5672"     # AMQP
+      - "15672:15672"   # Painel de gerenciamento
+    environment:
+      RABBITMQ_DEFAULT_USER: coti
+      RABBITMQ_DEFAULT_PASS: coti
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - pedidos-network
+
+volumes:
+  mongodb_data:
+  mongodb_config:
+  rabbitmq_data:
+
+networks:
+  pedidos-network:
+    driver: bridge
